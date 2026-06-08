@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>To-Do List</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <style>
+        .todo-card {
+            background: rgba(255, 255, 255, 0.13);
+            border-radius: 14px;
+            border: 1px solid rgba(255, 215, 0, 0.35);
+            backdrop-filter: blur(12px);
+            padding: 16px 20px;
+            margin-bottom: 12px;
+            transition: all 0.25s ease;
+            animation: fadeIn 0.4s ease;
+        }
+        .todo-card:hover { border-color: gold; }
+        .todo-card.completed-card { opacity: 0.55; }
+        .todo-card.completed-card .todo-title { text-decoration: line-through; color: #ccc; }
+
+        .priority-badge {
+            font-size: 0.72rem;
+            padding: 3px 10px;
+            border-radius: 20px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+        .priority-high   { background: rgba(255,70,70,0.25); color: #ff7070; border: 1px solid #ff7070; }
+        .priority-medium { background: rgba(255,200,0,0.2);  color: gold;    border: 1px solid gold; }
+        .priority-low    { background: rgba(80,200,120,0.2); color: #6fe09a; border: 1px solid #6fe09a; }
+
+        .filter-btn { border-radius: 20px; font-size: 0.85rem; padding: 5px 16px; }
+        .filter-btn.active-filter { background: gold; color: #4b0082; border-color: gold; font-weight: 700; }
+        .filter-btn:not(.active-filter) { background: transparent; color: #ddd; border: 1px solid rgba(255,215,0,0.4); }
+        .filter-btn:not(.active-filter):hover { background: rgba(255,215,0,0.15); }
+
+        .todo-title { font-size: 1.05rem; font-weight: 600; color: white; word-break: break-word; }
+        .todo-desc  { font-size: 0.88rem; color: #d0c4ee; margin-top: 4px; word-break: break-word; }
+        .due-date   { font-size: 0.8rem; color: #b8a8d8; }
+        .due-overdue { color: #ff8080 !important; }
+
+        .check-btn {
+            width: 28px; height: 28px; border-radius: 50%;
+            border: 2px solid gold; background: transparent;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer; transition: 0.2s; flex-shrink: 0;
+        }
+        .check-btn.done { background: gold; }
+        .check-btn svg { display: none; }
+        .check-btn.done svg { display: block; }
+
+        .action-btn {
+            background: transparent; border: none; padding: 4px 8px;
+            border-radius: 6px; transition: 0.2s; cursor: pointer;
+        }
+        .action-btn:hover { background: rgba(255,255,255,0.1); }
+
+        .add-form-card {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,215,0,0.4);
+            border-radius: 16px;
+            padding: 22px 24px;
+            margin-bottom: 24px;
+            backdrop-filter: blur(12px);
+        }
+
+        .stats-bar {
+            background: rgba(255,255,255,0.08);
+            border-radius: 12px;
+            padding: 10px 18px;
+            margin-bottom: 18px;
+            border: 1px solid rgba(255,215,0,0.2);
+            font-size: 0.88rem;
+            color: #d0c4ee;
+        }
+
+        .edit-modal .modal-content {
+            background: #2a0060;
+            border: 1px solid gold;
+            border-radius: 16px;
+            color: white;
+        }
+        .edit-modal .modal-header { border-bottom: 1px solid rgba(255,215,0,0.3); }
+        .edit-modal .modal-footer { border-top: 1px solid rgba(255,215,0,0.3); }
+
+        .empty-state { text-align: center; padding: 40px 0; color: #b8a8d8; font-size: 1rem; }
+        .empty-state svg { opacity: 0.4; margin-bottom: 12px; }
+    </style>
+</head>
+<body>
+<div class="container" style="max-width: 720px; padding: 30px 16px 60px;">
+
+    <!-- Header -->
+    <div class="d-flex align-items-center justify-content-between mb-4">
+        <div>
+            <h1 style="margin:0; font-size:2rem;">To-Do List</h1>
+            <p style="color:#d0c4ee; margin:4px 0 0; font-size:0.9rem;">Stay organised, stay focused</p>
+        </div>
+        <a href="/" style="color:gold; text-decoration:none; font-size:0.85rem;">&#8592; Back to Form</a>
+    </div>
+
+    <!-- Stats bar -->
+    <div class="stats-bar d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><strong style="color:gold;">{{ active_count }}</strong> task{{ 's' if active_count != 1 else '' }} remaining</span>
+        <span>{{ total_count }} total</span>
+        {% if total_count > active_count %}
+        <form action="/todos/clear_completed" method="POST" class="m-0">
+            <button type="submit" class="action-btn" style="color:#ff9090; font-size:0.82rem;">
+                Clear completed
+            </button>
+        </form>
+        {% endif %}
+    </div>
+
+    <!-- Add Task Form -->
+    <div class="add-form-card">
+        <h6 style="color:gold; margin-bottom:14px; font-weight:700; letter-spacing:0.5px;">+ ADD A NEW TASK</h6>
+        <form action="/todos/add" method="POST">
+            <div class="mb-2">
+                <input type="text" name="title" class="form-control" placeholder="Task title (required)"
+                       required maxlength="200" autocomplete="off">
+            </div>
+            <div class="mb-2">
+                <textarea name="description" class="form-control" rows="2"
+                          placeholder="Description (optional)" maxlength="500"></textarea>
+            </div>
+            <div class="row g-2 mb-3">
+                <div class="col-sm-6">
+                    <select name="priority" class="form-select">
+                        <option value="low">Low priority</option>
+                        <option value="medium" selected>Medium priority</option>
+                        <option value="high">High priority</option>
+                    </select>
+                </div>
+                <div class="col-sm-6">
+                    <input type="date" name="due_date" class="form-select"
+                           style="color:#4b0082;" title="Due date (optional)">
+                </div>
+            </div>
+            <button type="submit" class="btn btn-primary w-100">Add Task</button>
+        </form>
+    </div>
+
+    <!-- Filter Tabs -->
+    <div class="d-flex gap-2 mb-3">
+        <a href="/todos?filter=all"
+           class="filter-btn {{ 'active-filter' if filter_status == 'all' else '' }}">All</a>
+        <a href="/todos?filter=active"
+           class="filter-btn {{ 'active-filter' if filter_status == 'active' else '' }}">Active</a>
+        <a href="/todos?filter=completed"
+           class="filter-btn {{ 'active-filter' if filter_status == 'completed' else '' }}">Completed</a>
+    </div>
+
+    <!-- Task List -->
+    {% if todos %}
+        {% for todo in todos %}
+        {% set is_done = todo[5] == 1 %}
+        {% set due = todo[4] %}
+        {% set overdue = due and not is_done and due < now %}
+        <div class="todo-card {{ 'completed-card' if is_done else '' }}">
+            <div class="d-flex align-items-start gap-3">
+
+                <!-- Complete toggle button -->
+                <form action="/todos/toggle/{{ todo[0] }}" method="POST" class="m-0 pt-1">
+                    <input type="hidden" name="filter" value="{{ filter_status }}">
+                    <button type="submit" class="check-btn {{ 'done' if is_done else '' }}" title="Toggle complete">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24"
+                             fill="none" stroke="#4b0082" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                            <polyline points="20 6 9 17 4 12"/>
+                        </svg>
+                    </button>
+                </form>
+
+                <!-- Content -->
+                <div class="flex-grow-1 min-w-0">
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="todo-title">{{ todo[1] }}</span>
+                        <span class="priority-badge priority-{{ todo[3] }}">{{ todo[3].upper() }}</span>
+                    </div>
+                    {% if todo[2] %}
+                    <p class="todo-desc mb-1">{{ todo[2] }}</p>
+                    {% endif %}
+                    <div class="d-flex gap-3 align-items-center mt-1 flex-wrap">
+                        {% if due %}
+                        <span class="due-date {{ 'due-overdue' if overdue else '' }}">
+                            📅 {{ due }}{% if overdue %} — overdue{% endif %}
+                        </span>
+                        {% endif %}
+                        <span style="font-size:0.75rem; color:#9080b8;">Added {{ todo[6][:10] }}</span>
+                    </div>
+                </div>
+
+                <!-- Actions -->
+                <div class="d-flex gap-1 pt-1 flex-shrink-0">
+                    <button type="button" class="action-btn" title="Edit task"
+                            onclick="openEdit({{ todo[0] }}, {{ todo[1]|tojson }}, {{ (todo[2] or '')|tojson }}, '{{ todo[3] }}', '{{ due or '' }}', '{{ filter_status }}')"
+                            style="color:gold;">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                            <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/>
+                        </svg>
+                    </button>
+                    <form action="/todos/delete/{{ todo[0] }}" method="POST" class="m-0"
+                          onsubmit="return confirm('Delete this task?')">
+                        <input type="hidden" name="filter" value="{{ filter_status }}">
+                        <button type="submit" class="action-btn" title="Delete task" style="color:#ff8080;">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                                <path d="M5.5 5.5A.5.5 0 0 1 6 6v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm2.5 0a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-1 0V6a.5.5 0 0 1 .5-.5zm3 .5a.5.5 0 0 0-1 0v6a.5.5 0 0 0 1 0V6z"/>
+                                <path fill-rule="evenodd" d="M14.5 3a1 1 0 0 1-1 1H13v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V4h-.5a1 1 0 0 1-1-1V2a1 1 0 0 1 1-1H6a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1h3.5a1 1 0 0 1 1 1v1zM4.118 4 4 4.059V13a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1V4.059L11.882 4H4.118zM2.5 3V2h11v1h-11z"/>
+                            </svg>
+                        </button>
+                    </form>
+                </div>
+
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="empty-state">
+            <svg xmlns="http://www.w3.org/2000/svg" width="56" height="56" fill="#b8a8d8" viewBox="0 0 16 16">
+                <path d="M5 10.5a.5.5 0 0 1 .5-.5h2a.5.5 0 0 1 0 1h-2a.5.5 0 0 1-.5-.5zm0-2a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5zm0-2a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5zm0-2a.5.5 0 0 1 .5-.5h5a.5.5 0 0 1 0 1h-5a.5.5 0 0 1-.5-.5z"/>
+                <path d="M3 0h10a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2zm0 1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H3z"/>
+            </svg>
+            <p>
+                {% if filter_status == 'active' %}No active tasks — nice work!
+                {% elif filter_status == 'completed' %}No completed tasks yet.
+                {% else %}No tasks yet. Add one above!{% endif %}
+            </p>
+        </div>
+    {% endif %}
+
+</div>
+
+<!-- Edit Modal -->
+<div class="modal fade edit-modal" id="editModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content">
+            <form id="editForm" method="POST">
+                <input type="hidden" name="filter" id="editFilter">
+                <div class="modal-header">
+                    <h5 class="modal-title" style="color:gold;">Edit Task</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">Title</label>
+                        <input type="text" name="title" id="editTitle" class="form-control"
+                               required maxlength="200">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Description</label>
+                        <textarea name="description" id="editDesc" class="form-control"
+                                  rows="3" maxlength="500"></textarea>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-sm-6">
+                            <label class="form-label">Priority</label>
+                            <select name="priority" id="editPriority" class="form-select">
+                                <option value="low">Low</option>
+                                <option value="medium">Medium</option>
+                                <option value="high">High</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-6">
+                            <label class="form-label">Due Date</label>
+                            <input type="date" name="due_date" id="editDue" class="form-select"
+                                   style="color:#4b0082;">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn" style="background:transparent;color:#ccc;border:1px solid #ccc;"
+                            data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary" style="width:auto;">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script>
+function openEdit(id, title, desc, priority, due, filter) {
+    document.getElementById('editForm').action = '/todos/edit/' + id;
+    document.getElementById('editTitle').value = title;
+    document.getElementById('editDesc').value = desc;
+    document.getElementById('editPriority').value = priority;
+    document.getElementById('editDue').value = due;
+    document.getElementById('editFilter').value = filter;
+    new bootstrap.Modal(document.getElementById('editModal')).show();
+}
+</script>
+</body>
+</html>
